@@ -1,0 +1,13 @@
+# Se bajan solos con Iniciar.bat
+.venv/
+.herramientas/
+
+# Ajustes y calibración de cada persona
+ajustes.json
+
+__pycache__/
+.pytest_cache/
+
+# Copias viejas y archivos de mediciones
+respaldo-*/
+para-borrar-*/
