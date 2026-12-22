@@ -20,7 +20,8 @@ DEDOS = {
 }
 
 CUADROS_CONFIRMAR = 2      # cuadros seguidos para aceptar o soltar una pinza
-CUADROS_PINZA_DUDOSA = 5   # si ningún otro dedo está estirado: puede ser un puño a medio cerrar
+CERRANDO = 0.15            # cuánto se acortan los otros dedos en 0,1 s cuando se está cerrando el puño
+REBOTE_PINZA = 0.18        # con abrir esto los dedos ya cuenta como soltar, aunque no se abran del todo
 CUADROS_PUNO = 3
 CUADROS_SCROLL = 4
 GRACIA_SIN_MANO = 0.25     # s que se tolera perder la mano antes de soltar todo
@@ -77,11 +78,13 @@ class Ajustes:
 
     @property
     def pinza_cierra(self):
-        return 0.16 + self.sensibilidad * 0.025
+        # En fotos reales, con las yemas tocándose, MediaPipe da entre 0,25 y 0,39 (los puntos están
+        # dentro del dedo, no en la piel); con la mano abierta da 0,7 o más.
+        return 0.32 + self.sensibilidad * 0.026
 
     @property
     def pinza_abre(self):
-        return self.pinza_cierra * 1.45
+        return self.pinza_cierra * 1.3
 
     @property
     def corte_minimo(self):
@@ -151,6 +154,7 @@ def medir(p, limites):
     return {
         "indice": p["pinza_indice"],
         "medio": p["pinza_medio"],
+        "largo": {d: p["largo_" + d] for d in DEDOS},
         "cerrado": cerrado,
         "estirado": estirado,
         "puno": all(cerrado.values()),
@@ -178,6 +182,8 @@ class Motor:
         self.historial = deque()
         self.pinza = None            # None, "indice" o "medio"
         self.candidata, self.cuenta = None, 0
+        self.minimo_pinza = 0.0
+        self.largos = deque()        # (t, largo de cada dedo) del último instante
         self.puno, self.cuenta_puno = False, 0
         self.vio_mano_abierta = False   # un puño que aparece de golpe no agarra nada
         self.arrastrando = False
@@ -218,6 +224,9 @@ class Motor:
         self.limites = self.ajustes.limites()
         m = medir(forma, self.limites)
         self.medidas = m
+        self.largos.append((t, m["largo"]))
+        while t - self.largos[0][0] > 0.11:
+            self.largos.popleft()
 
         if self.puno:
             return self._con_puno(m, mano, t)
@@ -294,29 +303,44 @@ class Motor:
         return acciones
 
     # --- pinzas: clics -----------------------------------------------------------
+    def _cual_pinza(self, m):
+        """El dedo que está tocando el pulgar: "indice", "medio" o None."""
+        cierra, cerrado = self.limites["cierra"], m["cerrado"]
+        if m["puno"] or self.origen_scroll is not None:
+            return None
+        # Al juntar el índice, el medio suele venir atrás: gana solo si está claramente más cerca.
+        if m["medio"] < cierra["medio"] and m["medio"] < m["indice"] * 0.7:
+            # Al señalar, el pulgar se apoya en el medio con el anular y el meñique cerrados: no es pinza.
+            senala = cerrado["medio"] or cerrado["anular"] and cerrado["menique"]
+            return None if senala else "medio"
+        if m["indice"] < cierra["indice"] and m["largo"]["indice"] > self.limites["cerrado"]["indice"] * 0.9:
+            return "indice"
+        return None
+
+    def _cerrando_puno(self, m, candidata):
+        """True si los otros dedos se están doblando: el índice roza el pulgar camino al puño."""
+        otros = [d for d in DEDOS if d != candidata]
+        antes = self.largos[0][1]
+        return sum(antes[d] - m["largo"][d] for d in otros) / len(otros) > CERRANDO
+
     def _actualizar_pinza(self, m):
-        cierra = self.limites["cierra"]
         if self.pinza:
-            abierta = m[self.pinza] > self.limites["abre"][self.pinza]
+            ahora = m[self.pinza]
+            self.minimo_pinza = min(self.minimo_pinza, ahora)
+            abierta = ahora > min(self.limites["abre"][self.pinza], self.minimo_pinza + REBOTE_PINZA)
             self.cuenta = self.cuenta + 1 if abierta else 0
             if self.cuenta >= CUADROS_CONFIRMAR:
                 self.cuenta = 0
                 return "abre"
             return None
-        candidata = None
-        if not m["puno"] and self.origen_scroll is None:
-            dedo = min(("indice", "medio"), key=lambda d: m[d] / cierra[d])
-            # Al señalar, el pulgar suele apoyarse en el medio ya doblado: eso no es una pinza.
-            if m[dedo] < cierra[dedo] and not m["cerrado"][dedo]:
-                candidata = dedo
+        candidata = self._cual_pinza(m)
         if candidata is None or candidata != self.candidata:
             self.candidata, self.cuenta = candidata, 1 if candidata else 0
             return None
         self.cuenta += 1
-        otros = [d for d in DEDOS if d != candidata]
-        necesarios = CUADROS_CONFIRMAR if any(m["estirado"][d] for d in otros) else CUADROS_PINZA_DUDOSA
-        if self.cuenta >= necesarios:
+        if self.cuenta >= CUADROS_CONFIRMAR and not self._cerrando_puno(m, candidata):
             self.pinza, self.candidata, self.cuenta = candidata, None, 0
+            self.minimo_pinza = m[candidata]
             return "cierra"
         return None
 

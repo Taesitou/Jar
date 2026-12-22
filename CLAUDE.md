@@ -33,6 +33,7 @@ El recorrido es cámara → `lector.py` → `fusion.py` → `gestos.py` → `cur
 - Tomas pidió arrastrar con el puño. La pinza pulgar-índice solo hace clic. El botón baja recién cuando el puño se mueve, así un puño quieto no hace nada.
 - Nunca dejar el botón apretado: al pausar, salir o perder la mano se llama a `soltar_todo()`.
 - El video no sale de la PC.
+- Umbral de la pinza: con las yemas tocándose, MediaPipe da una proporción pulgar-índice de hasta 0,39 en fotos reales, y con la mano abierta 0,7 o más. Antes el límite era 0,285 y no detectaba clics. Las medidas reales están en `pruebas/test_gestos.py` (`FOTOS`): cualquier cambio de límites tiene que pasarlas.
 - Placa de video descartada. En su i7-9700K con GTX 1050 Ti, MediaPipe tarda unos 5,6 ms por imagen en la placa, igual que con 4 hilos de procesador y menos parejo; DirectML es más lento. Con 1 hilo tarda unos 11 ms.
 - Tomas eligió imán y calibración. No eligió congelar el cursor al cerrar la pinza ni un modo precisión: preguntarle antes de sumarlos.
 

@@ -200,3 +200,59 @@ def test_temblor_se_suaviza():
 
 def test_tamano_de_la_estructura_de_windows():
     assert ctypes.sizeof(mouse._INPUT) == 40   # lo que espera SendInput en 64 bits
+
+
+# Medidas de MediaPipe en fotos reales: (pulgar-índice, pulgar-medio, largo de cada dedo).
+FOTOS = {
+    "ok": (0.39, 1.34, (1.16, 1.93, 1.93, 1.70)),
+    "redondo": (0.25, 0.34, (1.28, 1.36, 1.33, 1.44)),      # todos los dedos acompañan
+    "palma": (0.81, 1.21, (1.79, 2.07, 1.87, 1.85)),
+    "palma_de_atras": (0.72, 0.94, (1.45, 1.74, 1.63, 1.65)),
+    "garra": (0.56, 0.73, (1.67, 1.86, 1.80, 1.80)),
+    "senalar": (0.84, 0.40, (1.80, 1.16, 0.88, 0.78)),
+    "dos_dedos": (0.65, 0.95, (1.39, 1.95, 0.89, 0.96)),
+    "puno": (0.27, 0.40, (0.95, 0.85, 0.81, 0.95)),
+}
+
+
+def foto(nombre):
+    indice, medio, largos = FOTOS[nombre]
+    f = {"pinza_indice": indice, "pinza_medio": medio}
+    for dedo, largo in zip(PUNO, largos):
+        f["largo_" + dedo] = largo
+        f["estirado_" + dedo] = 1.2 if largo > 1.3 else 0.9
+    return f
+
+
+def pasar_fotos(*pasos):
+    """pasos: (forma, cuadros)."""
+    m, t, log = Motor(Ajustes()), 1.0, []
+    for forma, n in pasos:
+        for _ in range(n):
+            t += DT
+            log += m.procesar((0.5, 0.55), forma, t)
+    return nombres(log, "bajar", "soltar", "derecho")
+
+
+@pytest.mark.parametrize("pinza", ["ok", "redondo"])
+def test_clic_con_medidas_reales(pinza):
+    palma = foto("palma")
+    assert pasar_fotos((palma, 10), (foto(pinza), 6), (palma, 5)) == ["bajar", "soltar"]
+    assert pasar_fotos((palma, 10), (foto(pinza), 6), (palma, 3), (foto(pinza), 6)) == ["bajar", "soltar"] * 2
+
+
+@pytest.mark.parametrize("pose", ["palma", "palma_de_atras", "garra", "senalar", "dos_dedos", "puno"])
+def test_otras_poses_reales_no_hacen_clic(pose):
+    assert pasar_fotos((foto("palma"), 10), (foto(pose), 20), (foto("palma"), 10)) == []
+
+
+@pytest.mark.parametrize("cuadros", [4, 8, 14])
+def test_cerrar_el_puno_de_a_poco_no_hace_clic(cuadros):
+    a, b = foto("palma"), foto("puno")
+    camino = [({k: a[k] + (b[k] - a[k]) * i / cuadros for k in a}, 1) for i in range(cuadros + 1)]
+    assert pasar_fotos((a, 10), *camino, (b, 10)) == []
+
+
+def test_doble_clic_abriendo_poco_los_dedos():
+    ok, poco = foto("ok"), {**foto("ok"), "pinza_indice": 0.58}
+    assert pasar_fotos((foto("palma"), 10), (ok, 4), (poco, 3), (ok, 4)) == ["bajar", "soltar"] * 2

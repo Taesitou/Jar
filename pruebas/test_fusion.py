@@ -38,7 +38,7 @@ def test_una_sola_camara_queda_igual():
 def test_la_segunda_completa_un_clic_que_la_principal_ve_mal():
     p = Dos()
     clara = lambda t: obs(t, pinza="indice")
-    dudosa = lambda t: obs(t)._replace(proporciones={**obs(t).proporciones, "pinza_indice": 0.45})
+    dudosa = lambda t: obs(t)._replace(proporciones={**obs(t).proporciones, "pinza_indice": 0.6})
     p.pasar(obs, obs, 10)
     p.pasar(dudosa, nada, 6)
     assert not nombres(p.log, *BOTONES)        # sola no alcanza

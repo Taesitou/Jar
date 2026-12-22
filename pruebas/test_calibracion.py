@@ -8,7 +8,7 @@ from calibracion import PASOS, Calibrador
 from gestos import Ajustes, Motor
 
 # Una mano "difícil": la pinza no llega a cerrar del todo y el puño queda flojo.
-CORRIMIENTO = {"pinza_indice": 0.35, "pinza_medio": 0.35, **{"largo_" + d: 0.25 for d in PUNO}}
+CORRIMIENTO = {"pinza_indice": 0.5, "pinza_medio": 0.5, **{"largo_" + d: 0.25 for d in PUNO}}
 POSES = {"mover": {}, "abierta": {}, "pinza_indice": {"pinza": "indice"}, "pinza_medio": {"pinza": "medio"},
          "puno": {"cerrados": PUNO}, "dos_dedos": {"cerrados": ("anular", "menique")}}
 
